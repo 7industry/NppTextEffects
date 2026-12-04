@@ -8,6 +8,7 @@ using NppPluginNET;
 using System.Runtime.InteropServices;
 using TextEffects.Utilities;
 using TextEffects.Forms;
+using System.Collections.Generic;
 
 namespace TextEffects
 {
@@ -22,32 +23,33 @@ namespace TextEffects
         internal static void CommandMenuInit()
         {
             // 注册新的菜单项：菜单名 | 函数名 | 快捷键 | 是否检查状态
-            PluginBase.SetCommand(0, "Escape", EscapeLiteral, new ShortcutKey(false, false, false, Keys.None));
-            PluginBase.SetCommand(1, "Unescape", UnescapeLiteral, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(0, "Format SQL", SQLFormatter, new ShortcutKey(false, false, false, Keys.None));
+            
+            PluginBase.SetCommand(1, "---", null); // 区切り線
+            PluginBase.SetCommand(2, "Escape", EscapeLiteral, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(3, "Unescape", UnescapeLiteral, new ShortcutKey(false, false, false, Keys.None));
 
             // 区切り線
-            PluginBase.SetCommand(2, "---", null);
-
-            PluginBase.SetCommand(3, "Katakana To Hiragana", ConvertKatakanaToHiragana, new ShortcutKey(false, false, false, Keys.None));
-            PluginBase.SetCommand(4, "Hiragana To Katakana", ConvertHiraganaToKatakana, new ShortcutKey(false, false, false, Keys.None));
-            PluginBase.SetCommand(5, "To Half-width", ConvertToHalfWidth, new ShortcutKey(false, false, false, Keys.None));
-            PluginBase.SetCommand(6, "To Full-width", ConvertToFullWidth, new ShortcutKey(false, false, false, Keys.None));
-            PluginBase.SetCommand(7, "To Furigana", ConvertKanjiToKana, new ShortcutKey(false, false, false, Keys.None));
-
-            // 区切り線
-            PluginBase.SetCommand(8, "---", null);
-            PluginBase.SetCommand(9, "To Code Point", ConvertToCodePoint, new ShortcutKey(false, false, false, Keys.None));
-            PluginBase.SetCommand(10, "From Code Point", FromCodePoint, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(4, "---", null);
+            PluginBase.SetCommand(5, "Katakana To Hiragana", ConvertKatakanaToHiragana, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(6, "Hiragana To Katakana", ConvertHiraganaToKatakana, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(7, "To Half-width", ConvertToHalfWidth, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(8, "To Full-width", ConvertToFullWidth, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(9, "To Furigana", ConvertKanjiToKana, new ShortcutKey(false, false, false, Keys.None));
 
             // 区切り線
-            PluginBase.SetCommand(11, "---", null);
-
-            PluginBase.SetCommand(12, "Remove Duplicate Lines", Selection, new ShortcutKey(false, false, false, Keys.None));
-            PluginBase.SetCommand(13, "Text Statistics", GetByteCharCount, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(10, "---", null);
+            PluginBase.SetCommand(11, "To Code Point", ConvertToCodePoint, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(12, "From Code Point", FromCodePoint, new ShortcutKey(false, false, false, Keys.None));
 
             // 区切り線
-            PluginBase.SetCommand(14, "---", null);
-            PluginBase.SetCommand(15, "About", About, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(13, "---", null);
+            PluginBase.SetCommand(14, "Remove Duplicate Lines", Selection, new ShortcutKey(false, false, false, Keys.None));
+            PluginBase.SetCommand(15, "Text Statistics", GetByteCharCount, new ShortcutKey(false, false, false, Keys.None));
+
+            // 区切り線
+            PluginBase.SetCommand(16, "---", null);
+            PluginBase.SetCommand(17, "About", About, new ShortcutKey(false, false, false, Keys.None));
         }
 
         internal static void SetToolBarIcon()
@@ -236,9 +238,7 @@ namespace TextEffects
 
         #endregion
 
-
         #region " Menu functions Escape Literal "
-        //public static string EscapeForCSharpLiteral(string input)
         internal static void EscapeLiteral()
         {
             // 获取当前活动编辑器的句柄
@@ -285,7 +285,6 @@ namespace TextEffects
             // 替换文件内容
             ReplaceDocumentText(escaped);
         }
-
         #endregion
 
 
@@ -498,6 +497,345 @@ namespace TextEffects
         }
 
         #endregion
+
+
+
+
+
+        #region " Menu functions SQL Formatter "
+        internal static void SQLFormatter()
+        {
+            IntPtr scintillaHandle = PluginBase.GetCurrentScintilla();
+            byte[] inputBytes = GetDocBytes(scintillaHandle);
+            string inputText = Encoding.UTF8.GetString(inputBytes);
+
+            if (string.IsNullOrWhiteSpace(inputText))
+                return;
+
+            string formattedSql = FormatSql(inputText, indentUnit: "  ");
+            ReplaceDocumentText(formattedSql);
+        }
+
+        // 默认缩进2空格
+        private static string FormatSql(string sql, string indentUnit = "  ")
+        {
+            // 1. 词法切分：字符串、方括号标识符、双引号标识符、注释、多词关键字、符号、普通词
+            string pattern =
+                @"('(?:''|[^'])*'" +
+                @"|\[[^\]]*\]" +
+                @"|""(?:""""|[^""])*""" +
+                @"|--[^\r\n]*" +
+                @"|/\*[\s\S]*?\*/" +
+                @"|\b(?:LEFT\s+OUTER\s+JOIN|RIGHT\s+OUTER\s+JOIN|FULL\s+OUTER\s+JOIN|LEFT\s+JOIN|RIGHT\s+JOIN|INNER\s+JOIN|CROSS\s+JOIN|GROUP\s+BY|ORDER\s+BY|UNION\s+ALL|INSERT\s+INTO|DELETE\s+FROM)\b" +
+                @"|\b(?:SELECT|FROM|JOIN|WHERE|HAVING|ON|AND|OR|AS|UNION|VALUES|UPDATE|SET|INTO|CASE|WHEN|THEN|ELSE|END)\b" +
+                @"|[.,();]" +
+                @"|[^\s.,();]+)";
+
+            var rawMatches = Regex.Matches(sql, pattern, RegexOptions.IgnoreCase);
+            var tokens = new List<string>();
+            foreach (Match m in rawMatches)
+            {
+                if (!string.IsNullOrWhiteSpace(m.Value))
+                    tokens.Add(NormalizeToken(m.Value));
+            }
+
+            if (tokens.Count == 0)
+                return string.Empty;
+
+            var sb = new StringBuilder();
+            int indentLevel = 0;
+
+            // 状态机：跟踪当前处于哪个子句以及是否在 SELECT 字段列表中
+            string currentClause = "";     // SELECT / FROM / JOIN / WHERE / GROUP BY / ORDER BY / HAVING / ON
+            bool inSelectList = false;
+            bool afterSelectFirstItem = false;
+            bool atLineStart = true;
+
+            // 括号栈：记录进入 '(' 前的缩进层级和子句状态
+            //var parenStack = new Stack<(int prevIndent, string prevClause, bool prevInSelect, bool prevAfterFirst)>();
+            var parenStack = new Stack<ParenFrame>();
+
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                string prevTok = (i - 1 >= 0) ? tokens[i - 1] : "";
+                string tok = tokens[i];
+                string upper = tok.ToUpperInvariant();
+                string nextTok = (i + 1 < tokens.Count) ? tokens[i + 1] : "";
+                string nextUpper = nextTok.ToUpperInvariant();
+
+                // 注释直接原样输出
+                if (tok.StartsWith("--") || tok.StartsWith("/*"))
+                {
+                    AppendLineWithIndent(sb, tok, indentLevel, indentUnit, ref atLineStart);
+                    continue;
+                }
+
+                // 处理左括号 '('
+                if (tok == "(")
+                {
+                    //parenStack.Push((indentLevel, currentClause, inSelectList, afterSelectFirstItem));
+                    parenStack.Push(new ParenFrame
+                    {
+                        PrevIndent = indentLevel,
+                        PrevClause = currentClause,
+                        PrevInSelect = inSelectList,
+                        PrevAfterFirst = afterSelectFirstItem
+                    });
+
+                    // 如果紧跟 SELECT，视为多行子查询：'(' 后换行并缩进
+                    if (nextUpper == "SELECT")
+                    {
+                        AppendToken(sb, "(", ref atLineStart, noSpaceBefore: false);
+                        indentLevel++;
+                        inSelectList = false;
+                        afterSelectFirstItem = false;
+                        currentClause = "";
+                        sb.Append("\r\n");
+                        atLineStart = true;
+                    }
+                    else
+                    {
+                        // 函数调用如 count() 或普通括号：紧贴前词，内部不额外强行换行
+                        AppendToken(sb, "(", ref atLineStart, noSpaceBefore: true);
+                    }
+                    continue;
+                }
+
+                // 处理右括号 ')'
+                if (tok == ")")
+                {
+                    if (parenStack.Count > 0)
+                    {
+                        var frame = parenStack.Pop();
+                        // 若当前在子查询内部，右括号另起一行与外层对齐
+                        if (indentLevel > frame.PrevIndent)
+                        {
+                            indentLevel = frame.PrevIndent;
+                            if (!atLineStart)
+                            {
+                                sb.Append("\r\n");
+                                atLineStart = true;
+                            }
+                            AppendLineWithIndent(sb, ")", indentLevel, indentUnit, ref atLineStart);
+                        }
+                        else
+                        {
+                            AppendToken(sb, ")", ref atLineStart, noSpaceBefore: true);
+                        }
+
+                        currentClause = frame.PrevClause;
+                        inSelectList = frame.PrevInSelect;
+                        afterSelectFirstItem = frame.PrevAfterFirst;
+                    }
+                    else
+                    {
+                        AppendToken(sb, ")", ref atLineStart, noSpaceBefore: true);
+                    }
+                    continue;
+                }
+
+                // 处理逗号 ','
+                if (tok == ",")
+                {
+                    if (inSelectList)
+                    {
+                        // SELECT 字段列表：逗号在下一行字段前输出，这里只标记已出现过至少一个字段
+                        afterSelectFirstItem = true;
+                        sb.Append("\r\n");
+                        atLineStart = true;
+                    }
+                    else
+                    {
+                        AppendToken(sb, ",", ref atLineStart, noSpaceBefore: true);
+                    }
+                    continue;
+                }
+
+                // 处理顶级对齐关键字：SELECT / FROM / JOIN / WHERE / GROUP BY / ORDER BY / HAVING
+                if (IsAlignedClause(upper))
+                {
+                    inSelectList = false;
+                    afterSelectFirstItem = false;
+                    currentClause = upper;
+
+                    if (!atLineStart)
+                    {
+                        sb.Append("\r\n");
+                        atLineStart = true;
+                    }
+
+                    AppendLineWithIndent(sb, upper, indentLevel, indentUnit, ref atLineStart);
+
+                    if (upper == "SELECT")
+                    {
+                        inSelectList = true;
+                        sb.Append("\r\n");
+                        atLineStart = true;
+                    }
+                    else
+                    {
+                        sb.Append(" ");
+                        atLineStart = false;
+                    }
+                    continue;
+                }
+
+                // 处理 ON（相对当前 JOIN 缩进一层）
+                if (upper == "ON")
+                {
+                    currentClause = "ON";
+                    sb.Append("\r\n");
+                    atLineStart = true;
+                    AppendLineWithIndent(sb, "ON", indentLevel + 1, indentUnit, ref atLineStart);
+                    sb.Append(" ");
+                    atLineStart = false;
+                    continue;
+                }
+
+                // 处理 AND / OR
+                if (upper == "AND" || upper == "OR")
+                {
+                    sb.Append("\r\n");
+                    atLineStart = true;
+                    int condIndent = (currentClause == "ON") ? indentLevel + 1 : indentLevel;
+                    AppendLineWithIndent(sb, upper, condIndent, indentUnit, ref atLineStart);
+                    sb.Append(" ");
+                    atLineStart = false;
+                    continue;
+                }
+
+                // 处理 SELECT 字段项
+                if (inSelectList)
+                {
+                    if (atLineStart)
+                    {
+                        WriteIndent(sb, indentLevel, indentUnit);
+                        if (afterSelectFirstItem)
+                        {
+                            sb.Append(" ,");  // 1个空格 + 逗号
+                        }
+                        else
+                        {
+                            sb.Append("  ");  // 2 个空格
+                        }
+                        atLineStart = false;
+
+                        // 紧跟在行首 "  ," 后面的第一个词元（如 a.bb 的 a）直接紧贴逗号，不加前导空格
+                        sb.Append(tok);
+                        continue;
+                    }
+
+                    // prevTok 是 "."、当前是 "."、或下一个是 "." 或 "(" 时，紧贴不加空格
+                    bool attachTight = (prevTok == "." || tok == "." || nextTok == "." || nextTok == "(");
+                    AppendToken(sb, tok, ref atLineStart, noSpaceBefore: attachTight);
+                    continue;
+                }
+
+                // 其他普通词/标识符/运算符
+                bool noSpaceBeforeTok = (prevTok == "." || tok == "." || tok == ",");
+                if (atLineStart)
+                {
+                    WriteIndent(sb, indentLevel, indentUnit);
+                    atLineStart = false;
+                }
+                else if (!noSpaceBeforeTok && !EndsWithSpaceOrIndent(sb))
+                {
+                    sb.Append(" ");
+                }
+
+                sb.Append(tok);
+
+                // 等号 '=' 前后各保留一个空格；点号 '.' 和逗号 ',' 后不主动加空格
+                if (nextTok == "=" && sb.Length > 0 && sb[sb.Length - 1] != ' ')
+                {
+                    sb.Append(" ");
+                }
+                else if (tok == "=" && sb.Length > 0 && sb[sb.Length - 1] != ' ')
+                {
+                    sb.Append(" ");
+                }
+            }
+
+            return sb.ToString().TrimEnd() + "\r\n";
+        }
+
+        private sealed class ParenFrame
+        {
+            public int PrevIndent;
+            public string PrevClause;
+            public bool PrevInSelect;
+            public bool PrevAfterFirst;
+        }
+
+        private static string NormalizeToken(string raw)
+        {
+            // 合并多词关键字内部多余空白，如 "INNER   JOIN" -> "INNER JOIN"
+            if (raw.StartsWith("'") || raw.StartsWith("[") || raw.StartsWith("\"") || raw.StartsWith("--") || raw.StartsWith("/*"))
+                return raw;
+
+            return Regex.Replace(raw.Trim(), @"\s+", " ");
+        }
+
+        private static bool IsAlignedClause(string upper)
+        {
+            switch (upper)
+            {
+                case "SELECT":
+                case "FROM":
+                case "WHERE":
+                case "GROUP BY":
+                case "ORDER BY":
+                case "HAVING":
+                case "UNION":
+                case "UNION ALL":
+                case "INSERT INTO":
+                case "UPDATE":
+                case "SET":
+                case "DELETE FROM":
+                    return true;
+                default:
+                    return upper.EndsWith("JOIN");
+            }
+        }
+
+        private static void WriteIndent(StringBuilder sb, int indentLevel, string indentUnit)
+        {
+            for (int i = 0; i < indentLevel; i++)
+                sb.Append(indentUnit);
+        }
+
+        private static void AppendLineWithIndent(StringBuilder sb, string text, int indentLevel, string indentUnit, ref bool atLineStart)
+        {
+            if (atLineStart)
+                WriteIndent(sb, indentLevel, indentUnit);
+            sb.Append(text);
+            atLineStart = false;
+        }
+
+        private static void AppendToken(StringBuilder sb, string text, ref bool atLineStart, bool noSpaceBefore)
+        {
+            if (atLineStart)
+            {
+                atLineStart = false;
+            }
+            else if (!noSpaceBefore && sb.Length > 0 && !char.IsWhiteSpace(sb[sb.Length - 1]))
+            {
+                sb.Append(" ");
+            }
+            sb.Append(text);
+        }
+
+
+        private static bool EndsWithSpaceOrIndent(StringBuilder sb)
+        {
+            if (sb.Length == 0) return true;
+            char c = sb[sb.Length - 1];
+            return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        }
+
+        #endregion
+
+
         #region " Private functions "
 
 
